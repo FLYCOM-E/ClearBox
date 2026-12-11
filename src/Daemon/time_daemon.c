@@ -37,6 +37,8 @@ struct config_struct
     char run[MAX_COMMAND_LEN];
     char config_name[MAX_CONFIG_NAME];
     time_t last_error_notify;
+    int at_boot;
+    // Enable/Off
     int enable;
 };
 
@@ -92,7 +94,8 @@ int time_daemon(char * argv[])
     post(SERVER_NAME, SERVER_NAME, L_TD_START_SUCCESS, read_config_count, getpid());
     write_log(work_dir, SERVER_NAME, L_TD_START_SUCCESS, read_config_count, getpid());
     
-    int while_count = 0; // 循环次数，目前主要用于语言更新
+    int booted = 1,         // 开机/进程重启标志
+        while_count = 0;    // 循环次数，目前主要用于语言更新
     while (sig_flag == 0)
     {
         if (watch == 1)
@@ -159,52 +162,59 @@ int time_daemon(char * argv[])
                 }
                 
                 int run = 0;
-                if (config[i].in == 1)
+                if (booted != 1 || config[i].at_boot != 1)
                 {
-                    if (config[i].start_hour > config[i].end_hour)
+                    if (config[i].in == 1)
                     {
-                        if (!(now_time_local.tm_hour >= config[i].start_hour ||
-                            now_time_local.tm_hour <= config[i].end_hour))
+                        if (config[i].start_hour > config[i].end_hour)
                         {
-                            i++;
-                            continue;
+                            if (!(now_time_local.tm_hour >= config[i].start_hour ||
+                                now_time_local.tm_hour <= config[i].end_hour))
+                            {
+                                i++;
+                                continue;
+                            }
+                        }
+                        else
+                        {
+                            if (!(now_time_local.tm_hour >= config[i].start_hour &&
+                                now_time_local.tm_hour <= config[i].end_hour))
+                            {
+                                i++;
+                                continue;
+                            }
                         }
                     }
-                    else
+                    switch (config[i].time_unit) // 匹配配置对应时间单位判断是否需要执行
                     {
-                        if (!(now_time_local.tm_hour >= config[i].start_hour &&
-                            now_time_local.tm_hour <= config[i].end_hour))
-                        {
-                            i++;
-                            continue;
-                        }
+                        case 'D':
+                            // day
+                            if (difftime(now_time, config[i].old_time) >= (double)(config[i].time_num * 86400))
+                            {
+                                run = 1;
+                            }
+                            break;
+                        case 'H':
+                            // hour
+                            if (difftime(now_time, config[i].old_time) >= (double)(config[i].time_num * 3600))
+                            {
+                                run = 1;
+                            }
+                            break;
+                        case 'M':
+                            // minute
+                            if (difftime(now_time, config[i].old_time) >= (double)(config[i].time_num * 60))
+                            {
+                                run = 1;
+                            }
+                            break;
+                        default:
+                            break;
                     }
                 }
-                switch (config[i].time_unit) // 匹配配置对应时间单位判断是否需要执行
+                else
                 {
-                    case 'D':
-                        // day
-                        if (difftime(now_time, config[i].old_time) >= (double)(config[i].time_num * 86400))
-                        {
-                            run = 1;
-                        }
-                        break;
-                    case 'H':
-                        // hour
-                        if (difftime(now_time, config[i].old_time) >= (double)(config[i].time_num * 3600))
-                        {
-                            run = 1;
-                        }
-                        break;
-                    case 'M':
-                        // minute
-                        if (difftime(now_time, config[i].old_time) >= (double)(config[i].time_num * 60))
-                        {
-                            run = 1;
-                        }
-                        break;
-                    default:
-                        break;
+                    run = 1;
                 }
                 if (run == 1) // 检查、更新并执行（如未停用）
                 {
@@ -267,6 +277,11 @@ int time_daemon(char * argv[])
         {
             set_language(&current_lang);
             while_count = 0;
+        }
+        
+        if (booted == 1)
+        {
+            booted = 0;
         }
     }
     close(inotify_fd);
@@ -432,7 +447,7 @@ static int read_config(char * config_dir, volatile int * read_config_count, stru
 static int get_config(char * config_file, char * config_file_name, struct config_struct config[], int count)
 {
     int line_count = 0; // 行计数
-    int time_ = 0, date_ = 0, run_ = 0, in_ = 0, post_ = 0; // 记录是否解析标志位
+    int time_ = 0, date_ = 0, run_ = 0, in_ = 0, post_ = 0, boot_ = 0; // 记录是否解析标志位
     char line[CONFIG_LINE_MAX_LEN] = {0};
     
     // 非普通文件即失败，同时提示这里有非文件
@@ -447,6 +462,8 @@ static int get_config(char * config_file, char * config_file_name, struct config
     config[count].post = 0;
     config[count].in = 0;
     config[count].old_time = time(NULL); // 这里预设置默认值，因为后面可能不处理
+    config[count].at_boot = 0;
+    config[count].time_unit = 'N';
     
     while (fgets(line, sizeof(line), config_fp))
     {
@@ -615,6 +632,23 @@ static int get_config(char * config_file, char * config_file_name, struct config
                 continue;
             }
         }
+        else if (strcasecmp(key, "BOOT") == 0)
+        {
+            if (boot_ == 1)
+            {
+                continue;
+            }
+            
+            if (strtol(value, NULL, 10) == 1)
+            {
+                config[count].at_boot = 1;
+            }
+            else
+            {
+                config[count].at_boot = 0;
+            }
+            boot_ = 1;
+        }
         else
         {
             write_log(work_dir, SERVER_NAME, L_TD_LINE_ERR_KEY, config_file_name, line_count, key);
@@ -622,17 +656,26 @@ static int get_config(char * config_file, char * config_file_name, struct config
     }
     
     // post、in 等非必须字段不检查
-    if (time_ != 1 ||
-       run_ != 1)
+    if (run_ != 1)
     {
-        write_log(work_dir, SERVER_NAME, L_TD_CONFIG_ERROR, config_file_name);
-        config[count].enable = 0;
-        fclose(config_fp);
-        return -1;
+        goto error;
+    }
+    else if (boot_ != 1) // 如果任务已设置开机启动那么允许跳过 time 设置
+    {
+        if (time_ != 1)
+        {
+            goto error;
+        }
     }
     
     fclose(config_fp);
     return 0;
+    
+    error:
+        write_log(work_dir, SERVER_NAME, L_TD_CONFIG_ERROR, config_file_name);
+        config[count].enable = 0;
+        fclose(config_fp);
+        return -1;
 }
 
 /* 运行命令，不等待子进程（由父进程回收） */
