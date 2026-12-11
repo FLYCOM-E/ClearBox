@@ -58,17 +58,17 @@ elf: $(CORE_ELF)
 .PHONY: elf
 
 $(SQLITE3_OBJ): $(SQLITE3_C)
-	@echo "  CC \t\t $@"
+	@printf "  CC \t\t $@ \n"
 	@$(CC) -c $< -o $@ $(SQLITE3_CFLAGS)
 %.o: %.c
-	@echo "  CC \t\t $@"
+	@printf "  CC \t\t $@ \n"
 	@$(CC) -c $< -o $@ $(CFLAGS)
 
 $(CORE_ELF): $(ALL_OBJ)
-	@echo "  LD \t\t $@"
+	@printf "  LD \t\t $@ \n"
 	@$(CC) $^ $(LDFLAGS) -o $(CORE_ELF)
 
 clean: 
-	@echo "  CLEAN \t $@"
+	@printf "  CLEAN \t $@ \n"
 	@rm $(CORE_ELF)
 	@rm -f $(ALL_OBJ)

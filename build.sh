@@ -2,11 +2,11 @@
 set -e
 
 if [ ! -d "$ANDROID_NDK_HOME" ]; then
-    echo "  Failed: \$ANDROID_NDK_HOME is space."
+    printf "  Failed: \$ANDROID_NDK_HOME is space. \n"
     exit 1
 fi
 if [ "$TARGET_API" = "" ]; then
-    echo "  Failed: \$TARGET_API is space."
+    printf "  Failed: \$TARGET_API is space. \n"
     exit 1
 fi
 
@@ -26,9 +26,9 @@ x86_64-linux-android:x64
 
 if [ "$1" = "-build-apk" ] || [ "$1" = "--build-apk" ]; then
     if [ "$2" = "" ]; then
-        echo "  BUILD APK \t\t debug"
+        printf "  BUILD APK \t\t debug \n"
     else
-        echo "  BUILD APK \t\t $2"
+        printf "  BUILD APK \t\t $2 \n"
     fi
     
     cd "$app_dir"
@@ -43,7 +43,7 @@ fi
 
 echo "$TARGET_LIST" | while IFS=':' read -r abi abi_name; do
     [ -z "$abi" ] && continue
-    echo "  BUILD ELF \t $abi_name"
+    printf "  BUILD ELF \t $abi_name \n"
     
     export NDKTOOL="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
     export CC="$NDKTOOL/bin/${abi}${TARGET_API}-clang"
@@ -61,7 +61,7 @@ echo "$TARGET_LIST" | while IFS=':' read -r abi abi_name; do
     make clean
 done
 
-echo "  ZIP \t ClearBox_$TARGET_API.zip"
+printf "  ZIP \t ClearBox_$TARGET_API.zip \n"
 
 find "$app_dir" -name "*.apk" -exec cp {} "$module_dir/ClearBox.apk" \;
 cp "$module_dir/system/bin/ClearBox" ./ClearBox.bak
