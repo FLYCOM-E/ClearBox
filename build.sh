@@ -23,6 +23,7 @@ aarch64-linux-android:arm64
 armv7a-linux-androideabi:arm
 x86_64-linux-android:x64
 "
+target_name="$(ls $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/ | head -1)"
 
 if [ "$1" = "-build-apk" ] || [ "$1" = "--build-apk" ]; then
     if [ "$2" = "" ]; then
@@ -45,7 +46,7 @@ echo "$TARGET_LIST" | while IFS=':' read -r abi abi_name; do
     [ -z "$abi" ] && continue
     printf "  BUILD ELF \t $abi_name \n"
     
-    export NDKTOOL="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
+    export NDKTOOL="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$target_name"
     export CC="$NDKTOOL/bin/${abi}${TARGET_API}-clang"
     export AR="$NDKTOOL/bin/llvm-ar"
     export STRIP="$NDKTOOL/bin/llvm-strip"
